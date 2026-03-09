@@ -1,0 +1,84 @@
+version: 2
+
+models:
+  - name: stg_positions
+    description: >
+      Validated and deduplicated portfolio positions (Silver layer).
+      One row per (account_id, security_id, as_of_date) — corrections
+      override originals via QUALIFY deduplication.
+    columns:
+      - name: position_key
+        description: Surrogate key — MD5(account_id, security_id, as_of_date).
+        tests:
+          - unique
+          - not_null
+      - name: account_id
+        tests:
+          - not_null
+      - name: security_id
+        tests:
+          - not_null
+      - name: quantity
+        tests:
+          - not_null
+      - name: as_of_date
+        tests:
+          - not_null
+      - name: currency
+        tests:
+          - not_null
+          - accepted_values:
+              values: ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD"]
+              config:
+                severity: warn  # new currencies shouldn't block pipeline
+
+  - name: stg_market_data
+    description: >
+      Validated end-of-day quotes (Silver layer). Extracted from VARIANT
+      JSON. One row per (symbol, as_of_date) — latest batch wins.
+    columns:
+      - name: quote_key
+        description: Surrogate key — MD5(symbol, as_of_date).
+        tests:
+          - unique
+          - not_null
+      - name: symbol
+        tests:
+          - not_null
+      - name: as_of_date
+        tests:
+          - not_null
+      - name: close_price
+        description: >
+          May be NULL if vendor has no quote for this security.
+          NULL rate checked by market_data_client.py quality gate.
+
+  - name: stg_security_master
+    description: >
+      SCD Type 2 security reference dimension (Silver layer).
+      Maintained incrementally via MERGE. Each security has one
+      current version (is_current = TRUE) and zero or more
+      historical versions with effective date ranges.
+    columns:
+      - name: security_version_key
+        description: Surrogate key — MD5(security_id, effective_from).
+        tests:
+          - unique
+          - not_null
+      - name: security_id
+        tests:
+          - not_null
+      - name: effective_from
+        tests:
+          - not_null
+      - name: is_current
+        tests:
+          - not_null
+      - name: cusip
+        description: >
+          9-character CUSIP. Format validated by security_master_loader.py
+          field_validator. Check digit validated separately (warning only).
+      - name: isin
+        description: >
+          12-character ISIN (ISO 6166). Format validated by
+          security_master_loader.py field_validator.

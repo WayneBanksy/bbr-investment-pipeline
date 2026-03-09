@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+.DS_Store
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Internal project context and AI agent prompts
+CLAUDE.md
+agents/
+
+# Interview prep materials (not for submission)
+docs/qa_prep.md
+docs/slide_outline.md
+docs/PREP.md
+docs/observability_and_iac.md

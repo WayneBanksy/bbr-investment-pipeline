@@ -1,0 +1,100 @@
+version: 2
+
+sources:
+  - name: bronze
+    description: >
+      Raw data landing zone. Append-only, never overwritten.
+      Positions and security master loaded via COPY INTO from Python loaders.
+      Market data stored as VARIANT JSON from API responses.
+    database: "{{ env_var('SNOWFLAKE_DATABASE', 'BBR_WAREHOUSE') }}"
+    schema: bronze
+    freshness:
+      warn_after: {count: 2, period: hour}
+      error_after: {count: 4, period: hour}
+    loaded_at_field: _loaded_at
+
+    tables:
+      - name: raw_positions
+        description: >
+          Daily position extracts from internal portfolio system.
+          Loaded by portfolio_loader.py → Airflow COPY INTO.
+          Columns match the EXPECTED_COLUMNS data contract in portfolio_loader.py.
+        columns:
+          - name: account_id
+            description: Client account identifier.
+          - name: security_id
+            description: Security identifier (ticker or internal ID).
+          - name: quantity
+            description: Number of shares/units held.
+          - name: price
+            description: Unit price at valuation. May be NULL pre-pricing.
+          - name: market_value
+            description: Total position value. May be NULL pre-pricing.
+          - name: currency
+            description: ISO 4217 currency code. Defaults to USD.
+          - name: as_of_date
+            description: Valuation date for this snapshot.
+          - name: trade_date
+            description: Date the position was traded. May be NULL.
+          - name: settlement_date
+            description: Date the trade settles. May be NULL.
+          - name: _batch_id
+            description: Audit — batch identifier from portfolio_loader.py.
+          - name: _is_correction
+            description: Audit — TRUE if this row came from a correction file.
+          - name: _loaded_at
+            description: Audit — UTC timestamp when row was ingested.
+
+      - name: raw_market_data
+        description: >
+          End-of-day quotes from vendor API stored as VARIANT JSON.
+          Loaded by market_data_client.py → Airflow INSERT.
+          Each row contains the full API response payload.
+        columns:
+          - name: raw_data
+            description: VARIANT column containing the JSON quote object.
+          - name: _batch_id
+            description: Audit — batch identifier from market_data_client.py.
+          - name: _loaded_at
+            description: Audit — UTC timestamp when row was ingested.
+
+      - name: raw_security_master
+        description: >
+          SCD Type 2 prepared records from security_master_loader.py.
+          Each batch contains ADDED, MODIFIED (close + open), and DELETED records.
+          UNCHANGED securities are not re-loaded.
+        columns:
+          - name: security_id
+            description: Unique security identifier.
+          - name: security_name
+            description: Display name of the security.
+          - name: asset_class
+            description: Equity, Fixed Income, etc.
+          - name: sector
+            description: GICS sector classification.
+          - name: issuer
+            description: Issuing entity name.
+          - name: currency
+            description: ISO 4217 denomination currency.
+          - name: country
+            description: ISO 3166 country of domicile.
+          - name: exchange
+            description: Primary exchange. May be NULL for OTC.
+          - name: cusip
+            description: 9-character CUSIP identifier.
+          - name: isin
+            description: 12-character ISIN (ISO 6166).
+          - name: notional
+            description: Face/notional value for fixed income.
+          - name: effective_from
+            description: SCD — date this version became active.
+          - name: effective_to
+            description: SCD — date this version was superseded. NULL if current.
+          - name: is_current
+            description: SCD — TRUE if this is the active version.
+          - name: change_type
+            description: Classification — added, modified, deleted, unchanged.
+          - name: _batch_id
+            description: Audit — batch identifier from security_master_loader.py.
+          - name: _loaded_at
+            description: Audit — UTC timestamp when row was ingested.

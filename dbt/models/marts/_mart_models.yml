@@ -1,0 +1,90 @@
+version: 2
+
+models:
+  - name: fct_daily_portfolio
+    description: >
+      Dashboard-ready fact table joining positions, market data, and
+      security reference data. One row per (account_id, security_id,
+      as_of_date). Powers the Daily Investment & Operations Dashboard.
+    columns:
+      - name: position_key
+        description: Surrogate key — inherited from stg_positions.
+        tests:
+          - unique
+          - not_null
+
+      - name: account_id
+        tests:
+          - not_null
+
+      - name: security_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_security_master')
+              field: security_id
+              config:
+                # Warning only — new securities legitimately lag behind
+                # positions. Same rationale as security_master_loader.py's
+                # referential_integrity_gaps (non-blocking).
+                severity: warn
+
+      - name: as_of_date
+        tests:
+          - not_null
+
+      - name: quantity
+        tests:
+          - not_null
+
+      - name: source_market_value
+        description: >
+          Market value from the source position file.
+          May be NULL pre-pricing.
+
+      - name: derived_market_value
+        description: >
+          quantity * market_close_price. Computed independently of
+          source_market_value for reconciliation. NULL if market
+          data hasn't arrived yet.
+
+      - name: has_market_price
+        description: >
+          TRUE if close_price was available from market data vendor.
+          Dashboard uses this to show "price pending" status.
+        tests:
+          - not_null
+
+      - name: has_reference_data
+        description: >
+          TRUE if the security exists in the security master.
+          Dashboard uses this to show "reference pending" status.
+        tests:
+          - not_null
+
+      - name: sector
+        description: >
+          GICS sector from security master, point-in-time via SCD
+          join. NULL if security not yet in master.
+
+  - name: analytics_positions_detail
+    description: >
+      Ad hoc analysis dataset — the second pipeline output. A wide,
+      historical view joining all three sources with every reference
+      data field exposed. Materialized as a VIEW in the analytics
+      schema so it's always current. Analysts query this directly
+      for exploration that the dashboard doesn't cover.
+    columns:
+      - name: position_key
+        tests:
+          - unique
+          - not_null
+      - name: account_id
+        tests:
+          - not_null
+      - name: security_id
+        tests:
+          - not_null
+      - name: as_of_date
+        tests:
+          - not_null

@@ -1,0 +1,24 @@
+name: bbr_daily_dashboard
+version: "1.0.0"
+config-version: 2
+
+profile: bbr_snowflake
+
+model-paths: ["models"]
+test-paths: ["tests"]
+
+vars:
+  # Overridden by Airflow at runtime: dbt run --vars '{"run_date": "2026-03-06"}'
+  run_date: "{{ modules.datetime.date.today().isoformat() }}"
+  aum_change_threshold: 0.10  # 10 % day-over-day AUM variance gate
+
+models:
+  bbr_daily_dashboard:
+    staging:
+      +materialized: table
+      +schema: silver
+      +tags: ["staging", "daily"]
+    marts:
+      +materialized: incremental
+      +schema: presentation
+      +tags: ["marts", "daily"]
